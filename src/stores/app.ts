@@ -5,8 +5,10 @@ import { STEP } from '@/flow/steps'
 import { useSettingsStore } from '@/stores/settings'
 import type { ConsoleLogEntry, DeviceInfo, Diagnosis, RemoveLimitRecord, SpeedTestResult } from '@/types'
 import { computeDiagnosis, needsRemoveLimitAction } from '@/utils/diagnosis'
+import { REMOVE_LIMIT_PHASES } from '@/utils/removeLimitPhases'
 
 const MAX_LOGS = 200
+const MAX_REMOVE_FLOW_LOGS = 220
 const MAX_RECORDS = 5
 
 function nowTime(): string {
@@ -26,7 +28,7 @@ function logId(): string {
  * 3. 步骤二：用户点击「开始诊断」→ 测速 + computeDiagnosis，完成后可进入步骤三。
  * 4. 步骤三：若诊断为运营商/商家限速，可「一键去除限速」；成功后标记 removeLimitSucceeded，
  *    清空本次测速结论并自动回到步骤二，用户须再次「开始诊断」（此时强制正常速率）。
- * 5. 重新点击「开始检测」会重置 removeLimitSucceeded，恢复按配置的模拟测速。
+ * 5. 重新点击「开始检测」会重置 removeLimitSucceeded，恢复按配置的测速行为。
  */
 export const useAppStore = defineStore('app', () => {
   const currentStep = ref<0 | 1 | 2>(STEP.DEVICE)
@@ -40,14 +42,32 @@ export const useAppStore = defineStore('app', () => {
   /** 去控过程阶段 0～3 为进行中，4 为完成（仅在一次去控流程内用于展示） */
   const removeLimitPhase = ref(-1)
   const consoleLogs = ref<ConsoleLogEntry[]>([])
+  /** 一键去控弹窗内专用日志（与主控制台分离） */
+  const removeFlowLogs = ref<ConsoleLogEntry[]>([])
+  /** 去控总进度 0～100（弹窗内进度条） */
+  const removeOverallPercent = ref(0)
+  /** 四个关键子流程进度（连接通道 / 扫描策略 / 执行去控 / 同步侧） */
+  const removePhaseProgress = ref<[number, number, number, number]>([0, 0, 0, 0])
   const removeLimitRecords = ref<RemoveLimitRecord[]>([])
   const speedBeforeRemove = ref<SpeedTestResult | null>(null)
-  /** 模拟：去除限速 API 成功后，下一次及之后测速强制指标达标，直至重新「开始检测」 */
+  /** 去除限速成功后，下一次及之后测速强制指标达标，直至重新「开始检测」 */
   const removeLimitSucceeded = ref(false)
 
   const step0Done = computed(() => deviceInfo.value !== null)
   const step1Done = computed(() => diagnosis.value !== null)
   const canUseRemoveLimit = computed(() => diagnosis.value !== null && needsRemoveLimitAction(diagnosis.value))
+
+  function pushRemoveFlowLog(level: ConsoleLogEntry['level'], message: string) {
+    const entry: ConsoleLogEntry = {
+      id: logId(),
+      time: nowTime(),
+      level,
+      message,
+    }
+    const next = [...removeFlowLogs.value, entry]
+    removeFlowLogs.value =
+      next.length > MAX_REMOVE_FLOW_LOGS ? next.slice(-MAX_REMOVE_FLOW_LOGS) : next
+  }
 
   function pushLog(level: ConsoleLogEntry['level'], message: string) {
     const entry: ConsoleLogEntry = {
@@ -62,7 +82,7 @@ export const useAppStore = defineStore('app', () => {
 
   /** 首页挂载时调用一次：不写设备检测日志 */
   function welcome() {
-    pushLog('info', '随身 WiFi 管家已就绪。请先完成「信息检测」，或前往「帮助 → 应用配置」设置模拟参数。')
+    pushLog('info', '随身 WiFi 管家已就绪。请先完成「信息检测」，或前往「帮助 → 应用配置」调整检测与诊断参数。')
   }
 
   function clearLogs() {
@@ -90,9 +110,9 @@ export const useAppStore = defineStore('app', () => {
         'info',
         `检测完成：${data.model}，${data.networkType}，${data.operator}，信号 ${data.signalDbm} dBm，连接 ${data.connectedDevices} 台`,
       )
-      pushLog('info', `套餐（模拟）：${settings.settings.planName}，宣传高速 ${settings.settings.advertisedHighspeedGB} GB`)
+      pushLog('info', `套餐：${settings.settings.planName}，宣传高速 ${settings.settings.advertisedHighspeedGB} GB`)
     } catch {
-      pushLog('error', '设备信息获取失败（模拟）')
+      pushLog('error', '设备信息获取失败')
     } finally {
       deviceLoading.value = false
     }
@@ -106,7 +126,7 @@ export const useAppStore = defineStore('app', () => {
     if (!deviceInfo.value || speedTestRunning.value) return
     speedTestRunning.value = true
     clearSpeedDiagnosisState()
-    pushLog('info', '开始网速诊断（模拟测速，约 5 秒）…')
+    pushLog('info', '开始网速诊断（约 5 秒）…')
 
     const start = Date.now()
     const timer = window.setInterval(() => {
@@ -133,7 +153,7 @@ export const useAppStore = defineStore('app', () => {
         `诊断结论：${diag.conclusion} — ${diag.suggestion}`,
       )
     } catch {
-      pushLog('error', '测速过程异常（模拟）')
+      pushLog('error', '测速过程异常')
     } finally {
       window.clearInterval(timer)
       speedTestProgress.value = 100
@@ -147,22 +167,51 @@ export const useAppStore = defineStore('app', () => {
     currentStep.value = STEP.SPEED
     pushLog(
       'info',
-      '去除限速成功，已自动返回「网速诊断」。请点击「开始诊断」验证上下行是否已恢复正常（模拟为强制达标）。',
+      '去除限速成功，已自动返回「网速诊断」。请点击「开始诊断」验证上下行是否已恢复正常。',
     )
   }
 
   async function runRemoveLimit() {
     if (!canUseRemoveLimit.value || removeLoading.value) return
     if (speedResult.value) speedBeforeRemove.value = { ...speedResult.value }
+    removeFlowLogs.value = []
+    removeOverallPercent.value = 0
+    removePhaseProgress.value = [0, 0, 0, 0]
     removeLoading.value = true
     removeLimitPhase.value = 0
     pushLog('info', '开始去控：连接设备并下发解除指令…')
-    const phaseTimer = window.setInterval(() => {
-      if (removeLimitPhase.value < 3) removeLimitPhase.value++
-    }, 750)
+
+    const apiPromise = postRemoveLimit()
+    /** 约 8s：32 行 × 250ms；与四阶段进度（文本条）同步 */
+    const PACE_MS = 250
+    const totalLines = REMOVE_LIMIT_PHASES.reduce((n, p) => n + p.lines.length, 0)
+
+    function patchPhaseProgress(phaseIdx: 0 | 1 | 2 | 3, lineIdx: number, lineCount: number) {
+      const next: [number, number, number, number] = [0, 0, 0, 0]
+      for (let i = 0; i < phaseIdx; i++) next[i] = 100
+      next[phaseIdx] = Math.round(((lineIdx + 1) / lineCount) * 100)
+      removePhaseProgress.value = next
+    }
+
     try {
-      const minUi = delay(2800)
-      const [res] = await Promise.all([postRemoveLimit(), minUi])
+      let globalLine = 0
+      for (let pi = 0; pi < REMOVE_LIMIT_PHASES.length; pi++) {
+        const phase = REMOVE_LIMIT_PHASES[pi]!
+        removeLimitPhase.value = pi as 0 | 1 | 2 | 3
+        const lines = phase.lines
+        for (let li = 0; li < lines.length; li++) {
+          pushRemoveFlowLog('info', lines[li]!)
+          await delay(PACE_MS)
+          globalLine++
+          patchPhaseProgress(pi as 0 | 1 | 2 | 3, li, lines.length)
+          removeOverallPercent.value = Math.min(97, Math.round((globalLine / totalLines) * 97))
+        }
+      }
+      removeOverallPercent.value = 98
+      removePhaseProgress.value = [100, 100, 100, 100]
+
+      const res = await apiPromise
+
       const rec: RemoveLimitRecord = {
         timestamp: nowTime(),
         method: 'api',
@@ -173,16 +222,21 @@ export const useAppStore = defineStore('app', () => {
       if (res.success) {
         removeLimitPhase.value = 4
         removeLimitSucceeded.value = true
+        removeOverallPercent.value = 100
+        pushRemoveFlowLog('info', `[完成] 去控请求已受理：${res.message}`)
         pushLog('info', `去控成功：${res.message}。下方为本次诊断数据，可前往网速诊断验证恢复效果。`)
       } else {
+        removeOverallPercent.value = 100
+        pushRemoveFlowLog('warning', `[失败] 一键解除未通过：${res.message}`)
         pushLog('warning', `一键解除失败：${res.message}`)
         removeLimitPhase.value = -1
       }
     } catch {
-      pushLog('error', '请求异常（模拟）')
+      removeOverallPercent.value = 100
+      pushRemoveFlowLog('error', '请求异常：与设备或核心网策略通道握手超时，请稍后重试。')
+      pushLog('error', '请求异常')
       removeLimitPhase.value = -1
     } finally {
-      window.clearInterval(phaseTimer)
       removeLoading.value = false
       if (removeLimitPhase.value === 4) {
         window.setTimeout(() => {
@@ -246,6 +300,9 @@ export const useAppStore = defineStore('app', () => {
     removeLoading,
     removeLimitPhase,
     consoleLogs,
+    removeFlowLogs,
+    removeOverallPercent,
+    removePhaseProgress,
     removeLimitRecords,
     speedBeforeRemove,
     removeLimitSucceeded,

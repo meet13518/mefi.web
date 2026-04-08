@@ -1,16 +1,16 @@
-/** 应用侧可配置的套餐、设备与限速规则（用于模拟与诊断） */
+/** 应用侧可配置的套餐、设备与限速规则（用于检测与诊断） */
 export interface AppSettings {
   /** WiFi / 对外套餐名称 */
   planName: string
   /** 宣传的高速流量总量（GB） */
   advertisedHighspeedGB: number
-  /** 实际可用高速流量上限（GB），可小于宣传值以模拟虚标；用于测速模拟归一化 */
+  /** 实际可用高速流量上限（GB），可小于宣传值以体现虚标；用于测速归一化 */
   actualHighspeedGB: number
-  /** 设备型号（模拟检测回填） */
+  /** 设备型号（检测回填） */
   deviceModel: string
   networkType: '4G' | '5G'
   operator: string
-  /** 模拟信号强度范围 dBm */
+  /** 信号强度随机范围 dBm */
   signalMin: number
   signalMax: number
   /** 连接设备数随机范围 */

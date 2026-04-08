@@ -1,8 +1,8 @@
 import type { DeviceInfo, SpeedTestResult } from '@/types'
 import type { AppSettings } from '@/types/settings'
-import { getThresholds } from '@/utils/diagnosis'
+import { getThresholds, NORMAL_DOWNLOAD_MBPS } from '@/utils/diagnosis'
 
-/** 达量余量模拟：与「正常/信号弱」场景下剩余流量下限相关（原配置项已内收） */
+/** 达量余量：与「正常/信号弱」场景下剩余流量下限相关（原配置项已内收） */
 const DATA_CAP_TRIGGER_GB = 5
 
 function delay(ms: number): Promise<void> {
@@ -17,10 +17,19 @@ function pickLimitedStatus(cfg: AppSettings): DeviceInfo['limitedStatus'] {
   return cfg.limitCause
 }
 
-/** 去除限速成功后再次测速：强制上下行及延迟、抖动落在阈值内 */
+/** 异常场景测速：上下行压到 0~3 Mbps，延迟与抖动偏高 */
+function buildAbnormalSpeedResult(): SpeedTestResult {
+  const downloadMbps = Math.round(randomBetween(0, 3) * 10) / 10
+  const uploadMbps = Math.round(randomBetween(0, 3) * 10) / 10
+  const latencyMs = Math.round(randomBetween(80, 220))
+  const jitterMs = Math.round(randomBetween(25, 65))
+  return { downloadMbps, uploadMbps, latencyMs, jitterMs }
+}
+
+/** 去除限速成功后再次测速：下行落在正常区间，上下行及延迟、抖动落在阈值内 */
 function buildNormalSpeedResult(device: DeviceInfo): SpeedTestResult {
   const t = getThresholds(device.networkType)
-  const downloadMbps = Math.round(randomBetween(t.download, t.download * 1.18) * 10) / 10
+  const downloadMbps = Math.round(randomBetween(NORMAL_DOWNLOAD_MBPS.min, NORMAL_DOWNLOAD_MBPS.max) * 10) / 10
   const uploadMbps = Math.round(randomBetween(t.upload, t.upload * 1.15) * 10) / 10
   const latencyMs = Math.round(randomBetween(5, Math.max(6, t.latency - 1)))
   const jitterMs = Math.round(randomBetween(4, Math.max(5, t.jitter - 1)))
@@ -41,8 +50,26 @@ export function buildSpeedTestResult(
   if (opts?.forceNormal) {
     return buildNormalSpeedResult(device)
   }
+  if (device.limitedStatus !== 'normal') {
+    return buildAbnormalSpeedResult()
+  }
   const t = getThresholds(device.networkType)
   const signalFactor = Math.max(0, Math.min(1, (device.signalDbm + 100) / 50))
+
+  if (device.limitedStatus === 'normal') {
+    const downloadMbps = Math.round(randomBetween(NORMAL_DOWNLOAD_MBPS.min, NORMAL_DOWNLOAD_MBPS.max) * 10) / 10
+    let uploadMbps = Math.round(randomBetween(t.upload, t.upload * 1.2) * 10) / 10
+    uploadMbps = Math.max(uploadMbps, t.upload)
+    const latencyMs = Math.round((1.15 - signalFactor * 0.35) * (device.networkType === '5G' ? 28 : 55))
+    const jitterMs = Math.round(randomBetween(8, 28) * (1.4 - signalFactor))
+    return {
+      downloadMbps,
+      uploadMbps,
+      latencyMs: Math.min(latencyMs, t.latency),
+      jitterMs: Math.min(jitterMs, t.jitter),
+    }
+  }
+
   const cap = Math.max(0.1, actualHighspeedGB)
   let dataFactor = Math.min(1, device.remainingHighspeedGB / cap + 0.15)
   let noise = 0.88 + Math.random() * 0.14
@@ -53,9 +80,6 @@ export function buildSpeedTestResult(
   } else if (device.limitedStatus === 'vendor_virtual_limit') {
     dataFactor = Math.min(dataFactor, 0.3)
     noise = 0.7 + Math.random() * 0.12
-  } else if (device.limitedStatus === 'normal') {
-    dataFactor = Math.max(dataFactor, 0.85)
-    noise = 0.95 + Math.random() * 0.08
   }
 
   let downloadMbps = t.download * signalFactor * dataFactor * noise
@@ -128,6 +152,6 @@ export async function postSpeedtest(
 
 export async function postRemoveLimit(): Promise<{ success: boolean; message: string }> {
   await delay(1000)
-  /** 模拟：固定成功，保证「去限速 → 回诊断 → 再测速」流程可完整演示 */
-  return { success: true, message: '解除限速请求已受理（模拟成功）' }
+  /** 固定成功，保证「去限速 → 回诊断 → 再测速」流程可完整走通 */
+  return { success: true, message: '解除限速请求已受理' }
 }

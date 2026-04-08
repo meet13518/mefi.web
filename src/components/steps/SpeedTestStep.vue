@@ -3,7 +3,7 @@ import * as echarts from 'echarts'
 import type { EChartsType } from 'echarts'
 import { nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useAppStore } from '@/stores/app'
-import { getThresholds } from '@/utils/diagnosis'
+import { getThresholds, NORMAL_DOWNLOAD_MBPS } from '@/utils/diagnosis'
 
 const store = useAppStore()
 const chartRef = ref<HTMLDivElement | null>(null)
@@ -15,30 +15,35 @@ function renderGauge() {
   const dev = store.deviceInfo
   if (!box || !sp || !dev) return
   const t = getThresholds(dev.networkType)
-  const max = Math.max(t.download * 1.5, sp.downloadMbps * 1.2, 10)
+  const max = NORMAL_DOWNLOAD_MBPS.max
+  const value = Math.min(sp.downloadMbps, max)
   if (!chart) chart = echarts.init(box)
   chart.setOption({
     animationDuration: 900,
     series: [
       {
         type: 'gauge',
+        min: 0,
         max,
         splitNumber: 5,
+        progress: {
+          show: true,
+          width: 12,
+          itemStyle: { color: '#67c23a' },
+        },
         axisLine: {
           lineStyle: {
             width: 12,
-            color: [
-              [t.download / max, '#67c23a'],
-              [1, '#e4e7ed'],
-            ],
+            color: [[1, '#e4e7ed']],
           },
         },
+        title: { offsetCenter: [0, '72%'], color: '#909399' },
         pointer: { itemStyle: { color: 'auto' } },
         axisTick: { distance: -12 },
         splitLine: { distance: -16, length: 14 },
         axisLabel: { distance: 18, fontSize: 10 },
         detail: { valueAnimation: true, formatter: '{value} Mbps', fontSize: 16 },
-        data: [{ value: sp.downloadMbps, name: '下行' }],
+        data: [{ value: Math.round(value * 10) / 10, name: '下行' }],
       },
     ],
   })
@@ -51,14 +56,33 @@ function disposeChart() {
 
 watch(
   () => store.speedResult,
-  () => nextTick(() => renderGauge()),
+  () => {
+    nextTick(() => {
+      // 等 DOM 与过渡完成后再渲染，避免刷新后容器尺寸未就绪导致不显示
+      requestAnimationFrame(() => renderGauge())
+    })
+  },
 )
 
 watch(
   () => store.currentStep,
   (s) => {
     if (s !== 1) disposeChart()
-    else nextTick(() => renderGauge())
+    else {
+      nextTick(() => {
+        requestAnimationFrame(() => renderGauge())
+      })
+    }
+  },
+)
+
+watch(
+  () => chartRef.value,
+  (el) => {
+    if (!el || store.currentStep !== 1 || !store.speedResult || !store.deviceInfo) return
+    nextTick(() => {
+      requestAnimationFrame(() => renderGauge())
+    })
   },
 )
 
@@ -99,7 +123,7 @@ function alertType(): 'success' | 'warning' | 'info' | 'error' {
 
     <div v-if="store.speedTestRunning" class="progress-wrap">
       <el-progress :percentage="Math.round(store.speedTestProgress)" :stroke-width="16" striped striped-flow />
-      <p class="hint">测速模拟中，约 5 秒…</p>
+      <p class="hint">测速进行中，约 5 秒…</p>
     </div>
 
     <div v-if="store.speedResult && store.deviceInfo" class="result">

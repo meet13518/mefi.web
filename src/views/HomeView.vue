@@ -1,17 +1,12 @@
 <script setup lang="ts">
-import { Monitor } from '@element-plus/icons-vue'
-import { onMounted, ref } from 'vue'
+import { onMounted } from 'vue'
 import { useAppStore } from '@/stores/app'
-import { useBreakpoint } from '@/composables/useBreakpoint'
 import StepProgress from '@/components/StepProgress.vue'
-import RealtimeConsole from '@/components/RealtimeConsole.vue'
 import DeviceInfoStep from '@/components/steps/DeviceInfoStep.vue'
 import SpeedTestStep from '@/components/steps/SpeedTestStep.vue'
 import RemoveLimitStep from '@/components/steps/RemoveLimitStep.vue'
 
 const store = useAppStore()
-const { isWide } = useBreakpoint()
-const drawerOpen = ref(false)
 
 const stepTitles = ['设备信息检测', '网速诊断', '一键去除限速']
 
@@ -50,27 +45,7 @@ function canNext(): boolean {
           </el-button>
         </div>
       </section>
-
-      <aside v-if="isWide" class="console-pane">
-        <RealtimeConsole />
-      </aside>
     </main>
-
-    <el-drawer
-      v-if="!isWide"
-      v-model="drawerOpen"
-      direction="btt"
-      size="52%"
-      title="实时控制台"
-      destroy-on-close
-      class="console-drawer"
-    >
-      <div class="drawer-console-host">
-        <RealtimeConsole class="console-in-drawer" />
-      </div>
-    </el-drawer>
-
-    <el-button v-if="!isWide" class="fab-console" type="primary" :icon="Monitor" circle @click="drawerOpen = true" />
   </div>
 </template>
 
@@ -83,19 +58,28 @@ function canNext(): boolean {
 }
 .main {
   flex: 1;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 380px;
-  gap: 16px;
-  padding: 16px 20px 24px;
-  max-width: 1480px;
-  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 24px 20px 32px;
   width: 100%;
   box-sizing: border-box;
 }
-@media (max-width: 1199px) {
-  .main {
-    grid-template-columns: 1fr;
-    padding-bottom: 72px;
+.flow-pane {
+  width: 100%;
+  max-width: 880px;
+  min-width: 0;
+  margin: 0 auto;
+  padding: 28px 32px 24px;
+  background: var(--el-bg-color);
+  border: 1px solid var(--mifi-border);
+  border-radius: 12px;
+  box-shadow: var(--el-box-shadow);
+}
+@media (max-width: 640px) {
+  .flow-pane {
+    padding: 20px 16px 18px;
   }
 }
 .flow-title {
@@ -109,31 +93,5 @@ function canNext(): boolean {
   margin-top: 20px;
   padding-top: 8px;
   border-top: 1px solid var(--mifi-border);
-}
-.console-pane {
-  min-height: 0;
-  align-self: start;
-  width: 100%;
-}
-.drawer-console-host {
-  height: calc(52vh - 72px);
-  min-height: 220px;
-  max-height: min(72vh, 640px);
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-}
-.console-drawer :deep(.el-drawer__body) {
-  padding-top: 8px;
-}
-.flow-pane {
-  min-width: 0;
-}
-.fab-console {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 20;
-  box-shadow: var(--el-box-shadow);
 }
 </style>

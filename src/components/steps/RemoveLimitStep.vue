@@ -4,9 +4,12 @@ import { computed, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useAppStore } from '@/stores/app'
 import { getThresholds } from '@/utils/diagnosis'
+import RemoveFlowConsole from '@/components/RemoveFlowConsole.vue'
 
 const store = useAppStore()
 const guideVisible = ref(false)
+/** 一键去控：弹窗内展示去控控制台日志 */
+const removeConsoleVisible = ref(false)
 
 const guideText = `1. 重启随身 WiFi 与终端，等待 2 分钟后再测速。\n2. 拨打运营商客服：说明「疑似后台限速」，要求刷新套餐策略。\n3. 若仍异常，保留测速截图并向设备购买渠道反馈。`
 
@@ -33,6 +36,11 @@ const removeStepActive = computed(() => {
   if (p < 0) return 0
   return Math.min(p, 3)
 })
+
+async function onRemoveLimitClick() {
+  removeConsoleVisible.value = true
+  await store.runRemoveLimit()
+}
 
 async function copyGuide() {
   try {
@@ -63,7 +71,7 @@ async function copyGuide() {
           striped
           striped-flow
         />
-        <p class="process-hint">请稍候，模拟环境约需数秒…</p>
+        <p class="process-hint">请稍候，去控过程约 8 秒…</p>
       </el-card>
     </transition>
 
@@ -124,7 +132,7 @@ async function copyGuide() {
             type="danger"
             :disabled="disableRemove"
             :loading="store.removeLoading"
-            @click="store.runRemoveLimit"
+            @click="onRemoveLimitClick"
           >
             {{ buttonText }}
           </el-button>
@@ -158,6 +166,31 @@ async function copyGuide() {
       <template #footer>
         <el-button @click="guideVisible = false">关闭</el-button>
         <el-button type="primary" :icon="DocumentCopy" @click="copyGuide">一键复制话术</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog
+      v-model="removeConsoleVisible"
+      title="去控控制台"
+      width="min(640px, 92vw)"
+      class="remove-console-dialog"
+      :close-on-click-modal="!store.removeLoading"
+      :close-on-press-escape="!store.removeLoading"
+      :show-close="!store.removeLoading"
+      destroy-on-close
+      append-to-body
+      align-center
+    >
+      <RemoveFlowConsole
+        :logs="store.removeFlowLogs"
+        :overall-percent="store.removeOverallPercent"
+        :phase-progress="store.removePhaseProgress"
+        :loading="store.removeLoading"
+      />
+      <template #footer>
+        <el-button type="primary" :disabled="store.removeLoading" @click="removeConsoleVisible = false">
+          {{ store.removeLoading ? '去控进行中…' : '关闭' }}
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -265,5 +298,8 @@ async function copyGuide() {
 .fade-enter-from,
 .fade-leave-to {
   opacity: 0;
+}
+.remove-console-dialog :deep(.el-dialog__body) {
+  padding-top: 8px;
 }
 </style>

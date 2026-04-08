@@ -61,7 +61,7 @@ function goHome() {
     </el-page-header>
 
     <p class="hint">
-      以下配置用于<strong>前端模拟</strong>设备信息与限速诊断。保存后不会自动检测，请回到主页手动点击「开始检测 / 重新检测」。
+      以下配置用于设备信息与限速诊断。保存后不会自动检测，请回到主页手动点击「开始检测 / 重新检测」。
     </p>
 
     <el-form label-position="top" class="form" @submit.prevent="onSave">
@@ -79,10 +79,10 @@ function goHome() {
             </el-form-item>
           </el-col>
           <el-col :xs="24" :md="6">
-            <el-form-item label="实际高速流量上限（GB，模拟用）">
+            <el-form-item label="实际高速流量上限（GB）">
               <template #label>
-                <span>实际高速流量上限（GB，模拟用）</span>
-                <el-tooltip content="用于测速与内部模拟归一化；首页仅展示宣传套餐流量。" placement="top">
+                <span>实际高速流量上限（GB）</span>
+                <el-tooltip content="用于测速与内部流量归一化；首页仅展示宣传套餐流量。" placement="top">
                   <span class="tip-icon" aria-label="说明">ⓘ</span>
                 </el-tooltip>
               </template>
@@ -93,7 +93,7 @@ function goHome() {
       </el-card>
 
       <el-card shadow="never" class="block">
-        <template #header>设备信息（模拟回填）</template>
+        <template #header>设备信息（检测回填）</template>
         <el-row :gutter="16">
           <el-col :xs="24" :md="8">
             <el-form-item label="设备型号">
@@ -143,7 +143,7 @@ function goHome() {
             <el-form-item label="限速原因（检测结果）">
               <template #label>
                 <span>限速原因（检测结果）</span>
-                <el-tooltip content="信息检测与诊断结论将按该配置模拟；商家虚标比例在「网速诊断」页展示。" placement="top">
+                <el-tooltip content="信息检测与诊断结论将按该配置生成；商家虚标比例在「网速诊断」页展示。" placement="top">
                   <span class="tip-icon" aria-label="说明">ⓘ</span>
                 </el-tooltip>
               </template>

@@ -47,7 +47,7 @@ function topSuggestion(): string | null {
       <div class="head-left">
         <span class="traffic" aria-hidden="true" />
         <span class="console-title">实时控制台</span>
-        <span class="head-sub">. / bash — 模拟终端</span>
+        <span class="head-sub">. / bash — 终端</span>
       </div>
       <el-button class="btn-clear" :icon="Delete" size="small" text @click="store.clearLogs">清空</el-button>
     </div>
@@ -196,7 +196,7 @@ function topSuggestion(): string | null {
   scrollbar-gutter: stable;
 }
 
-/* WebKit：滚动条轨道与滑块，模拟系统终端 */
+/* WebKit：滚动条轨道与滑块，类系统终端风格 */
 .terminal-scroll::-webkit-scrollbar {
   width: 11px;
 }

@@ -20,11 +20,14 @@ export interface SpeedThresholds {
   jitter: number
 }
 
+/** 网络正常时下行速率区间（Mbps），与测速生成逻辑一致 */
+export const NORMAL_DOWNLOAD_MBPS = { min: 60, max: 100 } as const
+
 export function getThresholds(network: DeviceInfo['networkType']): SpeedThresholds {
   if (network === '5G') {
-    return { download: 80, upload: 15, latency: 40, jitter: 20 }
+    return { download: 60, upload: 15, latency: 40, jitter: 20 }
   }
-  return { download: 20, upload: 5, latency: 80, jitter: 30 }
+  return { download: 60, upload: 10, latency: 80, jitter: 30 }
 }
 
 function metricsNormal(speed: SpeedTestResult, t: SpeedThresholds): boolean {
